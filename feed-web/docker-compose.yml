@@ -1,0 +1,17 @@
+# Postgres only (for local npm dev). Full stack: use repo root `docker compose up`.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: feed
+      POSTGRES_PASSWORD: feed
+      POSTGRES_DB: feed
+    ports:
+      - "5433:5432"
+    volumes:
+      - feed_pg_data:/var/lib/postgresql/data
+      - ./docker/init-agent-db.sql:/docker-entrypoint-initdb.d/02-agent-db.sql
+
+volumes:
+  feed_pg_data:

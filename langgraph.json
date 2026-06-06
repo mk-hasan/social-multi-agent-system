@@ -1,0 +1,12 @@
+{
+  "$schema": "https://langgra.ph/schema.json",
+  "python_version": "3.9",
+  "dependencies": ["."],
+  "graphs": {
+    "feed_social_agent": {
+      "path": "./src/social_multi_agent/graph/studio.py:graph",
+      "description": "Feed compose → validate → post → comment → like"
+    }
+  },
+  "env": ".env"
+}

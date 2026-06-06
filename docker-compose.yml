@@ -1,0 +1,80 @@
+# Full stack: Postgres + feed-web + agent worker
+#
+# Setup:
+#   cp .env.docker.example .env.docker
+#   # Add DEEPSEEK_API_KEY (or other LLM key) to .env.docker
+#   docker compose --env-file .env.docker up --build
+#
+# Open:
+#   Feed     http://localhost:3001
+#   Explorer http://localhost:3001/admin/live
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: feed
+      POSTGRES_PASSWORD: feed
+      POSTGRES_DB: feed
+    ports:
+      - "5433:5432"
+    volumes:
+      - feed_pg_data:/var/lib/postgresql/data
+      - ./feed-web/docker/init-agent-db.sql:/docker-entrypoint-initdb.d/02-agent-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U feed -d feed"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  feed-web:
+    build:
+      context: ./feed-web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    env_file:
+      - .env.docker
+    environment:
+      DATABASE_URL: postgresql://feed:feed@postgres:5432/feed?schema=public
+      AGENT_DATABASE_URL: postgresql://feed:feed@postgres:5432/agent
+      NEXT_PUBLIC_APP_URL: http://localhost:3001
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-qO-",
+          "http://127.0.0.1:3001/api/v1/health",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  agent-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    environment:
+      FEED_APP_URL: http://feed-web:3001
+      FEED_DATABASE_URL: postgresql://feed:feed@postgres:5432/agent
+    extra_hosts:
+      # Lets agent-worker reach Ollama on the host (Option B: LLM_BASE_URL=...host.docker.internal...)
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      feed-web:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+volumes:
+  feed_pg_data:
