@@ -106,12 +106,92 @@ Open http://localhost:3001/admin/live — curriculum, live pipeline, break-it de
 
 ## Architecture
 
-```
-coordinator → topic_source → post_composer → validator → create_post → commenter → liker
-                              ↑__________________| (bounded retry)
+### LangGraph pipeline
+
+Each node is a thin wrapper around a **service** in `src/social_multi_agent/services/`. Shared state flows through `GraphState`; the validator can send work back to the composer (up to `FEED_MAX_COMPOSE_RETRIES`).
+
+```mermaid
+flowchart LR
+    subgraph compose["Compose & validate"]
+        direction TB
+        C[coordinator]
+        T[topic_source]
+        P[post_composer]
+        V[validator]
+        C --> T --> P --> V
+        V -->|retry| P
+    end
+
+    V -->|passed| I[create_post]
+    V -->|max retries| D[discard]
+    I --> CM[commenter] --> L[liker] --> E((end))
+    D --> E
+
+    subgraph external["feed-web REST API"]
+        API["POST /posts · /comments · /like"]
+    end
+
+    I & CM & L -.->|Bearer API keys| API
 ```
 
-Hexagonal layout in `src/social_multi_agent/` — ports, adapters, services, thin LangGraph nodes.
+| Node | Service | What it does |
+|------|---------|--------------|
+| `coordinator` | `CoordinatorService` | Picks author, commenter, liker personas |
+| `topic_source` | `TopicSourceService` | Resolves topic (CLI, env, or default list) |
+| `post_composer` | `PostComposerService` | LLM writes `post_body` |
+| `validator` | `ValidatorService` | Rules + LLM critic; routes retry or publish |
+| `create_post` | `PostPersistenceService` | `POST /api/v1/posts` |
+| `commenter` | `EngagementService` | LLM comment → `POST .../comments` |
+| `liker` | `EngagementService` | Toggle like → `POST .../like` |
+
+### Hexagonal layout
+
+Business logic stays in **services**; **ports** define interfaces; **adapters** talk to the outside world. LangGraph only orchestrates.
+
+```mermaid
+flowchart TB
+    subgraph graph["LangGraph (thin nodes)"]
+        N[graph/nodes.py · routing.py]
+    end
+
+    subgraph core["Application core"]
+        S[services/]
+        P[ports/]
+        D[domain/]
+        S --> P
+        S --> D
+    end
+
+    subgraph adapters["Adapters"]
+        LLM[chat_llm · OpenAI-compatible]
+        HTTP[feed_http]
+        DB[pg_database · sql_database]
+        CP[langgraph_checkpoint]
+    end
+
+    subgraph external["External systems"]
+        FW[(feed-web)]
+        PG[(PostgreSQL / SQLite)]
+        API_LLM[LLM providers]
+    end
+
+    N --> S
+    P -.-> LLM & HTTP & DB & CP
+    HTTP --> FW
+    DB & CP --> PG
+    LLM --> API_LLM
+```
+
+```
+src/social_multi_agent/
+├── graph/        # LangGraph nodes + conditional routing
+├── services/     # One service per pipeline step
+├── ports/        # LlmPort, FeedApiPort, …
+├── adapters/     # HTTP, DB, LLM implementations
+├── domain/       # GraphState, identities, schemas
+├── config/       # Settings, LLM presets, tracing
+└── worker/       # Background job queue
+```
 
 ## CLI
 
