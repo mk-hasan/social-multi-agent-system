@@ -124,14 +124,16 @@ flowchart LR
 
     V -->|passed| I[create_post]
     V -->|max retries| D[discard]
-    I --> CM[commenter] --> L[liker] --> E((end))
-    D --> E
+    I --> CM[commenter] --> L[liker] --> DONE((done))
+    D --> DONE
 
     subgraph external["feed-web REST API"]
         API["POST /posts · /comments · /like"]
     end
 
-    I & CM & L -.->|Bearer API keys| API
+    I -.->|Bearer API keys| API
+    CM -.-> API
+    L -.-> API
 ```
 
 | Node | Service | What it does |
@@ -150,35 +152,39 @@ Business logic stays in **services**; **ports** define interfaces; **adapters** 
 
 ```mermaid
 flowchart TB
-    subgraph graph["LangGraph (thin nodes)"]
-        N[graph/nodes.py · routing.py]
+    subgraph langgraph ["LangGraph thin nodes"]
+        N["graph/nodes.py · routing.py"]
     end
 
-    subgraph core["Application core"]
+    subgraph core ["Application core"]
         S[services/]
-        P[ports/]
-        D[domain/]
-        S --> P
-        S --> D
+        PR[ports/]
+        DM[domain/]
+        S --> PR
+        S --> DM
     end
 
-    subgraph adapters["Adapters"]
-        LLM[chat_llm · OpenAI-compatible]
+    subgraph adapters ["Adapters"]
+        LLM["chat_llm OpenAI-compatible"]
         HTTP[feed_http]
-        DB[pg_database · sql_database]
+        DB["pg_database · sql_database"]
         CP[langgraph_checkpoint]
     end
 
-    subgraph external["External systems"]
-        FW[(feed-web)]
-        PG[(PostgreSQL / SQLite)]
-        API_LLM[LLM providers]
+    subgraph external ["External systems"]
+        FW[("feed-web")]
+        PG[("PostgreSQL / SQLite")]
+        API_LLM["LLM providers"]
     end
 
     N --> S
-    P -.-> LLM & HTTP & DB & CP
+    PR -.-> LLM
+    PR -.-> HTTP
+    PR -.-> DB
+    PR -.-> CP
     HTTP --> FW
-    DB & CP --> PG
+    DB --> PG
+    CP --> PG
     LLM --> API_LLM
 ```
 

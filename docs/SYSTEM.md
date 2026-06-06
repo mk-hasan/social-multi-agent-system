@@ -57,23 +57,23 @@ Hexagonal architecture (ports and adapters) with a thin LangGraph layer.
 
 ```mermaid
 flowchart TB
-    subgraph cli [CLI / Worker]
-        main[main.py / cli.py]
-        worker[worker/runner.py]
+    subgraph cli ["CLI / Worker"]
+        main["main.py / cli.py"]
+        worker["worker/runner.py"]
     end
 
-    subgraph graph [LangGraph]
+    subgraph langgraph ["LangGraph"]
         coord[coordinator]
         topic[topic_source]
         compose[post_composer]
         val[validator]
         insert[create_post]
         comment[commenter]
-        like[liker]
+        liker[liker]
         discard[discard]
     end
 
-    subgraph services [Services]
+    subgraph svc ["Services"]
         S1[CoordinatorService]
         S2[TopicSourceService]
         S3[PostComposerService]
@@ -82,18 +82,18 @@ flowchart TB
         S6[EngagementService]
     end
 
-    subgraph adapters [Adapters]
+    subgraph adapters ["Adapters"]
         HTTP[FeedHttpClient]
         LLM[ChatLlmAdapter]
         SQL[AgentDatabase]
     end
 
-    main --> graph
-    worker --> graph
-    graph --> services
-    services --> adapters
-    SQL --> PG[(Postgres agent DB)]
-    HTTP --> API[feed-web /api/v1]
+    main --> langgraph
+    worker --> langgraph
+    langgraph --> svc
+    svc --> adapters
+    SQL --> PG[("Postgres agent DB")]
+    HTTP --> API["feed-web /api/v1"]
 ```
 
 | Pattern | Where |
